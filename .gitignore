@@ -1,0 +1,10 @@
+build/
+host/build/
+managed_components/
+sdkconfig
+sdkconfig.old
+*.bin
+*.wav
+!docs/samples/*.wav
+__pycache__/
+weights/

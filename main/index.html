@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Chibi-AI-VoiceChange CoreP4X</title>
+<style>
+body{font:16px/1.6 sans-serif;max-width:46em;margin:1.5em auto;padding:0 1em;color:#1e293b}
+h1{font-size:1.3em}h2{font-size:1.05em;margin:1.6em 0 .4em}
+button{font:inherit;padding:.4em 1em}textarea{font:inherit;width:100%;box-sizing:border-box}
+#text{font-size:1.4em;min-height:1.6em}#phase{font-weight:bold}
+table{border-collapse:collapse}td{padding:.1em 1.2em .1em 0}audio{width:100%;height:36px}
+pre{background:#f1f5f9;padding:.8em;height:18em;overflow:auto;font-size:12px;white-space:pre-wrap}
+</style></head><body>
+<h1>Chibi-AI-VoiceChange CoreP4X</h1>
+<p><span id="phase">-</span> <span id="msg"></span></p>
+<p><button id="start">● 録音（7秒）</button> <button id="stop">■ 読み上げを止める</button>
+声 <select id="voice"></select> 音量 <input id="volume" type="range" min="0" max="255"></p>
+<div id="text"></div><div id="reading"></div>
+<table id="nums"></table>
+<h2>録音した音声</h2><audio id="rec" controls preload="none"></audio>
+<h2>合成した音声</h2><audio id="tts" controls preload="none"></audio>
+<h2>文を送って読み上げる</h2>
+<textarea id="say" rows="2">こんにちは。今日はいい天気ですね。</textarea>
+<p><button id="dosay">読み上げ</button> <button id="doread">読みだけ調べる</button></p>
+<h2>WAV を送る（16 kHz、モノラル、16 ビット、20 秒まで）</h2>
+<p><input id="wav" type="file" accept=".wav"> <button id="doasr">文字起こしだけ</button> <button id="dotalk">読み上げまで</button></p>
+<h2>ログ</h2><pre id="log"></pre>
+<script>
+const $=id=>document.getElementById(id);let turn=-1,busy=0,last='';
+function show(s){
+  $('phase').textContent=s.phase;$('msg').textContent=s.message;
+  const t=s.turn,m=s.mem,k=v=>(v/1024).toFixed(0)+' KB',M=v=>(v/1048576).toFixed(2)+' MB';
+  $('text').textContent=t.text||t.error;$('reading').textContent=t.reading||t.kana;
+  if(!$('voice').options.length)for(const v of s.voices)$('voice').add(new Option(v));
+  if(document.activeElement!==$('voice'))$('voice').value=s.voice;
+  if(document.activeElement!==$('volume'))$('volume').value=s.volume;
+  const rows=[['録音',t.rec_s+' 秒'],['認識',t.asr_ms+' ms（切り取り後 '+t.asr_s+' 秒）'],['読み',t.yomi_ms+' ms'],['合成',t.tts_ms+' ms（音声 '+t.tts_s+' 秒）'],
+   ['録音の終わりから声まで',t.wait_ms+' ms'],['内部メモリ空き',k(m.free_int)+'（最小 '+k(m.min_int)+'）'],['PSRAM 空き',M(m.free_psram)+'（最小 '+M(m.min_psram)+'）'],
+   ['回数 / エラー',s.turns+' / '+s.errors],['稼働',s.uptime_s+' 秒（リセット理由 '+s.reset_reason+'）'],['ビルド',s.build]];
+  $('nums').replaceChildren(...rows.map(r=>{const e=document.createElement('tr');for(const c of r){const d=document.createElement('td');d.textContent=c;e.append(d)}return e}));
+  const key=t.id+s.phase;if(s.phase==='idle'&&key!==last){last=key;for(const a of['rec','tts'])$(a).src='/'+a+'.wav?'+Date.now()}
+}
+async function post(u,b){busy++;try{const r=await fetch(u,{method:'POST',body:b});const j=await r.json();j.error?$('msg').textContent='処理中のため受け付けられません':show(j)}catch(e){$('msg').textContent='失敗: '+e.message}finally{busy--}}
+async function poll(){if(!busy)try{show(await(await fetch('/status')).json());const p=$('log'),end=p.scrollTop+p.clientHeight>p.scrollHeight-30;p.textContent=await(await fetch('/log')).text();if(end)p.scrollTop=p.scrollHeight}catch(e){$('phase').textContent='接続できません'}setTimeout(poll,1000)}
+$('start').onclick=()=>post('/start');$('stop').onclick=()=>post('/stop');
+$('voice').onchange=e=>post('/set?voice='+e.target.value);$('volume').onchange=e=>post('/set?volume='+e.target.value);
+$('dosay').onclick=()=>post('/say?wait=0',$('say').value);$('doread').onclick=()=>post('/read?wait=0',$('say').value);
+const wav=u=>{const f=$('wav').files[0];f?post(u,f):$('msg').textContent='WAV を選んでください'};
+$('doasr').onclick=()=>wav('/asr?wait=0');$('dotalk').onclick=()=>wav('/talk?wait=0');poll();
+</script></body></html>
